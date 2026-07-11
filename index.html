@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>02:00 AM - THE ONLY ONE LEFT</title>
+    <style>
+        body {
+            margin: 0; padding: 0; background-color: #000;
+            display: flex; justify-content: center; align-items: center;
+            height: 100vh; overflow: hidden; color: #fff;
+            font-family: 'Courier New', monospace; user-select: none;
+        }
+        canvas {
+            border: 2px solid #1a0000;
+            box-shadow: 0 0 100px rgba(255, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="horrorCanvas" width="800" height="600"></canvas>
+
+<script>
+const canvas = document.getElementById("horrorCanvas");
+const ctx = canvas.getContext("2d");
+
+let hour = 1, minute = 45, ticks = 0; // Bắt đầu từ 1:45 để vào mạch truyện nhanh
+let stage = "cute"; // cute -> transformation -> void -> jumpscare
+let mouseX = 400, mouseY = 300;
+let flashIntensity = 1.0;
+let glitchTimer = 0;
+let entityDistance = 1.0; // Khoảng cách của thực thể (càng nhỏ càng gần)
+let bloodDripY = 0;
+let heartRate = 70;
+
+canvas.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    mouseX = e.clientX - rect.left; mouseY = e.clientY - rect.top;
+});
+
+// Khởi tạo đàn chim ban đầu
+const birds = [];
+for(let i=0; i<12; i++) {
+    birds.push({
+        x: Math.random() * 600 + 100, y: Math.random() * 350 + 150,
+        r: Math.random() * 4 + 18, seed: Math.random() * 100
+    });
+}
+
+function drawAnatomyPenguin(x, y, scale, isCursed) {
+    ctx.save();
+    if (!isCursed) {
+        // Vẽ phong cách tối giản dễ thương
+        ctx.fillStyle = "#1e272e";
+        ctx.beginPath(); ctx.ellipse(x, y, scale, scale*1.3, 0, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.ellipse(x, y+scale*0.3, scale*0.7, scale*0.9, 0, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = "#ffa801";
+        ctx.beginPath(); ctx.moveTo(x-5, y); ctx.lineTo(x+5, y); ctx.lineTo(x, y+8); ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.beginPath(); ctx.arc(x-scale*0.3, y-scale*0.2, scale*0.2, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(x+scale*0.3, y-scale*0.2, scale*0.2, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = "#000";
+        ctx.beginPath(); ctx.arc(x-scale*0.3, y-scale*0.2, scale*0.06, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(x+scale*0.3, y-scale*0.2, scale*0.06, 0, Math.PI*2); ctx.fill();
+    } else {
+        // BIẾN DẠNG KINH DỊ: Không dùng hình tròn hoàn hảo, tạo hình dị hợm góc cạnh
+        ctx.translate(x + (Math.random()-0.5)*4, y + (Math.random()-0.5)*4);
+        
+        // Thân xác thối rữa, xám xịt
+        ctx.fillStyle = "#09090b";
+        ctx.beginPath();
+        ctx.moveTo(-scale, -scale); ctx.lineTo(scale, -scale*1.2);
+        ctx.lineTo(scale*1.2, scale*1.5); ctx.lineTo(-scale*1.1, scale*1.4);
+        ctx.closePath(); ctx.fill();
+
+        // Vùng bụng rách nát
+        ctx.fillStyle = "#1c1c1f";
+        ctx.beginPath(); ctx.ellipse(0, scale*0.3, scale*0.6, scale*0.9, 0, 0, Math.PI*2); ctx.fill();
+
+        // ĐÔI MẮT NỨT TOẠC - ĐỎ NGẦU XUYÊN THẤU BÓNG TỐI
+        ctx.shadowColor = "#ff0000"; ctx.shadowBlur = 35;
+        ctx.fillStyle = "#4a0000"; // Lòng mắt đỏ sẫm rách rưới
+        ctx.beginPath(); ctx.ellipse(-scale*0.35, -scale*0.3, scale*0.3, scale*0.2, Math.PI/12, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(scale*0.35, -scale*0.3, scale*0.3, scale*0.2, -Math.PI/12, 0, Math.PI*2); ctx.fill();
+        
+        // Đồng tử phát sáng rực rỡ như quỷ dữ
+        ctx.fillStyle = "#ff0000";
+        ctx.beginPath(); ctx.arc(-scale*0.35, -scale*0.3, 4, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(scale*0.35, -scale*0.3, 4, 0, Math.PI*2); ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // HIỆU ỨNG MÁU CHẢY RÒNG RÒNG (Động liên tục)
+        bloodDripY += 0.2; if(bloodDripY > scale) bloodDripY = 0;
+        ctx.fillStyle = "#800000";
+        ctx.fillRect(-scale*0.5, -scale*0.2, 4, scale + bloodDripY);
+        ctx.fillRect(scale*0.2, -scale*0.2, 4, scale + bloodDripY);
+
+        // Chiếc mỏ há hốc kéo dài dị dạng
+        ctx.fillStyle = "#000";
+        ctx.beginPath();
+        ctx.moveTo(-6, -5); ctx.lineTo(6, -5); ctx.lineTo(0, scale*0.4);
+        ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+}
+
+function run() {
+    ticks++;
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (stage === "cute") {
+        // --- BAN ĐẦU RẤT DỄ THƯƠNG ---
+        ctx.fillStyle = "#f1f2f6"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        // Thời gian trôi
+        if (ticks % 10 === 0) {
+            minute++;
+            if (minute >= 60) { hour++; minute = 0; }
+        }
+        
+        birds.forEach(b => {
+            let offset = Math.sin(ticks*0.05 + b.seed) * 5;
+            drawAnatomyPenguin(b.x, b.y + offset, b.r, false);
+        });
+
+        ctx.fillStyle = "#2f3542"; ctx.font = "bold 26px monospace";
+        ctx.fillText(`TIME: 0${hour}:${minute < 10 ? '0'+minute : minute} AM`, 30, 50);
+
+        if (hour === 2 && minute === 0) { stage = "transformation"; ticks = 0; }
+    } 
+    else if (stage === "transformation") {
+        // --- KHOẢNH KHẮC CHUYỂN GIAO GÂY SỐC ---
+        // Đèn chớp tắt đột ngột trong 1.5 giây
+        if (ticks < 90) {
+            if (Math.random() > 0.5) {
+                ctx.fillStyle = "#f1f2f6"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                birds.forEach(b => drawAnatomyPenguin(b.x, b.y, b.r, false));
+            }
+        } else {
+            stage = "void"; ticks = 0;
+        }
+    } 
+    else if (stage === "void") {
+        // --- 2:00 AM: KHÔNG GIAN BÓNG TỐI ÁM ẢNH ---
+        // Tăng dần nhịp tim của người chơi
+        if (ticks % 20 === 0 && heartRate  0.4) {
+                ctx.fillStyle = "rgba(40, 0, 0, 0.4)";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+        } else {
+            // KHÔNG SOI ĐÈN VÀO NÓ: Nó sẽ lén lút lao cực nhanh về phía bạn (Khoảng cách giảm)
+            entityDistance -= 0.008;
+            if (entityDistance <= 0.15) { stage = "jumpscare"; ticks = 0; }
+        }
+
+        // VẼ HIỆU ỨNG ĐÈN PIN LẬP LÒE
+        ctx.save();
+        ctx.globalCompositeOperation = 'destination-out';
+        // Đèn pin nhấp nháy yếu ớt tăng độ sợ hãi
+        let flicker = Math.random() > 0.96 ? 40 : 105; 
+        const gradient = ctx.createRadialGradient(mouseX, mouseY, 5, mouseX, mouseY, flicker);
+        gradient.addColorStop(0, 'rgba(0,0,0,1)');
+        gradient.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = gradient;
+        ctx.beginPath(); ctx.arc(mouseX, mouseY, flicker, 0, Math.PI*2); ctx.fill();
+        ctx.restore();
+
+        // HIỆU ỨNG RÈ TV (ANALOG VHS GLITCH)
+        ctx.fillStyle = "rgba(255, 255, 255, 0.03)";
+        for (let i = 0; i < 10; i++) {
+            ctx.fillRect(0, Math.random() * canvas.height, canvas.width, 2);
+        }
+
+        // GIAO DIỆN MONITOR SINH TỒN
+        ctx.fillStyle = "#ff0000"; ctx.font = "bold 24px monospace";
+        ctx.fillText("SYSTEM CORRUPTED - 02:00 AM", 30, 50);
+        ctx.font = "14px monospace";
+        ctx.fillText(`🫀 HEART RATE: ${heartRate} BPM`, 30, 85);
+        ctx.fillStyle = "#555";
+        ctx.fillText("MỌI CHÚ CHIM ĐÃ BIẾN MẤT. ĐỪNG QUAY ĐÈN PIN KHỎI NÓ.", 30, canvas.height - 40);
+    } 
+    else if (stage === "jumpscare") {
+        // --- CÚ VỒ KẾT THÚC (JUMPSCARE TỘT CÙNG) ---
+        ctx.fillStyle = "#000"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        // Màn hình nhấp nháy đỏ tươi điên cuồng như camera hỏng
+        if (ticks % 2 === 0) {
+            ctx.fillStyle = "#200000"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        // Thực thể tự vẽ phóng đại khổng lồ nuốt chửng màn hình
+        drawAnatomyPenguin(canvas.width / 2, canvas.height / 2 + 100, 320, true);
+
+        // Chữ cảnh báo cuối cùng
+        ctx.fillStyle = "#fff"; ctx.font = "bold 45px 'Courier New'";
+        ctx.textAlign = "center";
+        ctx.fillText("BẠN ĐÃ BỊ XÓA SỔ", canvas.width / 2, 100);
+        
+        ctx.fillStyle = "#ff0000"; ctx.font = "14px monospace";
+        ctx.fillText("[ HỆ THỐNG NGƯNG HOẠT ĐỘNG. F5 ĐỂ KHỞI ĐỘNG LẠI TÂM TRÍ ]", canvas.width / 2, canvas.height - 40);
+        
+        if(ticks > 200) { // Giữ màn hình jumpscare một lúc rồi dừng hẳn
+            return;
+        }
+    }
+
+    requestAnimationFrame(run);
+}
+
+run();
+</script>
+
+</body>
+</html>
